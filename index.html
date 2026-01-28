@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Petri Dish Swipe Experiment</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #f3f6f9;
+        color: #222;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 18px;
+    }
+
+    h1 { margin: 0; font-size: 20px; }
+    p { margin: 0; color: #444; }
+
+    .top-row {
+        display:flex;
+        gap: 12px;
+        align-items: center;
+        width: 100%;
+        max-width: 980px;
+        justify-content: space-between;
+    }
+
+    /* Left: Hand + controls */
+    .hand-panel {
+        width: 320px;
+        background: #fff;
+        border-radius: 10px;
+        padding: 12px;
+        box-shadow: 0 4px 14px rgba(20,30,40,0.06);
+    }
+    .hand-preview {
+        position: relative;
+        width: 280px;
+        height: 220px;
+        margin: 8px auto;
+        border-radius: 8px;
+        overflow: hidden;
+        background-size: cover;
+        background-position: center;
+        border: 1px solid #eee;
+    }
+    #handCanvas {
+        position:absolute;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+    }
+    .hand-buttons {
+        display:flex;
+        gap:8px;
+        justify-content:center;
+        margin-top:8px;
+    }
+    .hand-buttons button { padding:8px 10px; border-radius:6px; border:1px solid #ddd; background:#fafafa; cursor:pointer; }
+    .hand-buttons button.active { border-color:#5b9; box-shadow: 0 2px 6px rgba(30,40,30,0.06); background:#f0fff1; }
+
+    /* Right: Controls + cotton */
+    .controls {
+        width: 320px;
+        background: #fff;
+        border-radius: 10px;
+        padding: 12px;
+        box-shadow: 0 4px 14px rgba(20,30,40,0.06);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .cotton-wrap { display:flex; gap:12px; align-items:center; justify-content:center; }
+    #cottonBud { width:130px; cursor:grab; user-select:none; }
+
+    .buttons-row { display:flex; gap:8px; justify-content:center; }
+    button.main {
+        padding:10px 14px;
+        border-radius:8px;
+        border: none;
+        cursor:pointer;
+        font-weight:600;
+    }
+    button#readyBtn { background: #2c7be5; color:#fff; opacity:0.6; }
+    button#readyBtn.enabled { opacity:1; }
+    button#resetBtn { background:#f0f0f0; }
+
+    /* Petri grid */
+    .petri-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        width: 100%;
+        max-width: 980px;
+    }
+
+    .petri-card {
+        background: #fff;
+        border-radius: 10px;
+        padding: 10px;
+        text-align: center;
+        box-shadow: 0 4px 12px rgba(10,20,30,0.04);
+    }
+    .petri-container {
+        position: relative;
+        width: 200px;
+        height: 200px;
+        margin: 8px auto;
+        border-radius: 10px;
+        overflow: hidden;
+        background-size: contain;
+        background-position: center;
+        background-repeat: no-repeat;
+        cursor: pointer;
+        border:1px solid #eee;
+    }
+    .petriCanvas {
+        position:absolute;
+        inset:0;
+        z-index: 10;
+        pointer-events: none;
+    }
+    .petri-label { margin-top:6px; font-weight:600; }
+
+    /* small status text */
+    .status {
+        display:flex;
+        gap:10px;
+        justify-content:center;
+        color:#555;
+        font-size:14px;
+    }
+
+    /* overlay "After 3 days..." */
+    .overlay {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+    .overlay .backdrop {
+        position:absolute; inset:0; background:rgba(10,10,12,0.6);
+    }
+    .overlay .message {
+        position: relative;
+        z-index: 10000;
+        color: #fff;
+        font-size: 36px;
+        padding: 24px 40px;
+        border-radius: 12px;
+        text-align:center;
+        background: rgba(0,0,0,0.25);
+        box-shadow: 0 10px 40px rgba(0,0,0,0.35);
+    }
+
+    /* responsive */
+    @media (max-width: 980px) {
+        .top-row { flex-direction: column; align-items: center; gap:12px; }
+        .petri-grid { grid-template-columns: repeat(2, 1fr); }
+        .petri-container { width: 180px; height: 180px; }
+    }
+</style>
+</head>
+<body>
+
+<h1>Petri Dish Swipe Experiment</h1>
+<p>Swipe the cotton bud on a hand first, then swipe it on each Petri dish. Click READY when all 4 Petri have been swiped.</p>
+
+<div class="top-row">
+    <div class="hand-panel">
+        <strong>Hand area (choose level then swipe)</strong>
+        <div id="handPreview" class="hand-preview" style="background-image: url('hand_dirty.png')">
+            <canvas id="handCanvas" width="280" height="220"></canvas>
+        </div>
+        <div class="hand-buttons">
+            <button id="btnDirty" class="active">Dirty</button>
+            <button id="btnWater">Water only</button>
+            <button id="btnSoap">Soap</button>
+        </div>
+        <p style="text-align:center; font-size:13px; color:#666; margin-top:8px;">Drag the cotton bud and drop on the hand to "swipe" it. The cotton tip will change colour.</p>
+    </div>
+
+    <div class="controls">
+        <strong>Cotton bud</strong>
+        <div class="cotton-wrap">
+            <img id="cottonBud" src="cottonbud_clean.png" draggable="true" alt="cotton bud">
+        </div>
+
+        <div style="text-align:center;">
+            <div class="status"><div id="cottonStateText">Cotton: Clean</div><div id="swipeCount">Swiped Petri: 0 / 4</div></div>
+        </div>
+
+        <div class="buttons-row">
+            <button id="readyBtn" class="main" title="Ready" disabled>READY</button>
+            <button id="resetBtn" class="main" title="Reset">Reset</button>
+        </div>
+    </div>
+</div>
+
+<div class="petri-grid" style="margin-top: 6px;">
+    <div class="petri-card">
+        <div class="petri-container" id="petriA" style="background-image:url('petriA.png');" data-id="A">
+            <canvas class="petriCanvas" id="canvasA" width="200" height="200"></canvas>
+        </div>
+        <div class="petri-label">Petri A</div>
+    </div>
+
+    <div class="petri-card">
+        <div class="petri-container" id="petriB" style="background-image:url('petriB.png');" data-id="B">
+            <canvas class="petriCanvas" id="canvasB" width="200" height="200"></canvas>
+        </div>
+        <div class="petri-label">Petri B</div>
+    </div>
+
+    <div class="petri-card">
+        <div class="petri-container" id="petriC" style="background-image:url('petriC.png');" data-id="C">
+            <canvas class="petriCanvas" id="canvasC" width="200" height="200"></canvas>
+        </div>
+        <div class="petri-label">Petri C</div>
+    </div>
+
+    <div class="petri-card">
+        <div class="petri-container" id="petriD" style="background-image:url('petriD.png');" data-id="D">
+            <canvas class="petriCanvas" id="canvasD" width="200" height="200"></canvas>
+        </div>
+        <div class="petri-label">Petri D</div>
+    </div>
+</div>
+
+<!-- Overlay -->
+<div class="overlay" id="overlay">
+    <div class="backdrop"></div>
+    <div class="message" id="overlayMessage">After 3 days...</div>
+</div>
+
+<script>
+/* ---------- State & elements ---------- */
+const cottonBud = document.getElementById('cottonBud');
+const handPreview = document.getElementById('handPreview');
+const handCanvas = document.getElementById('handCanvas');
+const handCtx = handCanvas.getContext('2d');
+
+const btnDirty = document.getElementById('btnDirty');
+const btnWater = document.getElementById('btnWater');
+const btnSoap = document.getElementById('btnSoap');
+
+const cottonStateText = document.getElementById('cottonStateText');
+const swipeCountText = document.getElementById('swipeCount');
+const readyBtn = document.getElementById('readyBtn');
+const resetBtn = document.getElementById('resetBtn');
+const overlay = document.getElementById('overlay');
+const overlayMessage = document.getElementById('overlayMessage');
+
+let handMode = 'dirty'; // 'dirty' | 'water' | 'soap'
+let cottonState = 'clean'; // 'clean' | 'dirty' | 'water' | 'soap'
+let activePetri = null; // id of petri currently drawing on
+let petriDrawn = { A:false, B:false, C:false, D:false };
+
+/* petri canvases */
+const petriCanvases = {
+    A: document.getElementById('canvasA'),
+    B: document.getElementById('canvasB'),
+    C: document.getElementById('canvasC'),
+    D: document.getElementById('canvasD')
+};
+const petriCtx = {};
+Object.keys(petriCanvases).forEach(k => { petriCtx[k] = petriCanvases[k].getContext('2d'); });
+
+/* filenames (replace images with your files) */
+const images = {
+    hand: {
+        dirty: 'hand_dirty.png',
+        water: 'hand_waterwashed.png',
+        soap: 'hand_soapy.png'
+    },
+    cotton: {
+        clean: 'cottonbud_clean.png',
+        dirty: 'cottonbud_dirty.png',
+        water: 'cottonbud_water.png',
+        soap: 'cottonbud_soap.png'
+    },
+    petriBefore: {
+        A: 'petriA.png',
+        B: 'petriB.png',
+        C: 'petriC.png',
+        D: 'petriD.png'
+    },
+    petriResult: {
+        A: 'petriA_result.png', // Lots of bacteria
+        B: 'petriB_result.png', // Mild bacteria
+        C: 'petriC_result.png', // Almost can't see bacteria
+        D: 'petriD_result.png'  // Not a bad bacteria / clean
+    }
+};
+
+/* ---------- Helpers ---------- */
+function setHandMode(mode) {
+    handMode = mode;
+    btnDirty.classList.toggle('active', mode === 'dirty');
+    btnWater.classList.toggle('active', mode === 'water');
+    btnSoap.classList.toggle('active', mode === 'soap');
+    handPreview.style.backgroundImage = `url('${images.hand[mode]}')`;
+    // clear small smear canvas when switching hand (optional)
+    handCtx.clearRect(0,0,handCanvas.width, handCanvas.height);
+}
+
+/* change cotton image and text */
+function setCottonState(state) {
+    cottonState = state;
+    cottonBud.src = images.cotton[state];
+    const label = {
+        clean: 'Cotton: Clean',
+        dirty: 'Cotton: Dirty (dark)',
+        water: 'Cotton: Water-only (medium)',
+        soap: 'Cotton: Soap-washed (light)'
+    }[state] || 'Cotton: Clean';
+    cottonStateText.textContent = label;
+}
+
+/* update swipe count and ready button */
+function updateProgress() {
+    const count = Object.values(petriDrawn).filter(Boolean).length;
+    swipeCountText.textContent = `Swiped Petri: ${count} / 4`;
+    if (count === 4) {
+        readyBtn.disabled = false;
+        readyBtn.classList.add('enabled');
+    } else {
+        readyBtn.disabled = true;
+        readyBtn.classList.remove('enabled');
+    }
+}
+
+/* draw a small smear on hand to visually show swipe */
+function drawHandSmear(mode) {
+    // brown intensity depends on mode
+    const color = mode === 'dirty' ? 'rgba(80,40,10,0.9)' :
+                  mode === 'water' ? 'rgba(110,60,30,0.7)' :
+                  'rgba(200,170,140,0.5)';
+    handCtx.fillStyle = color;
+    // random small ellipse smear
+    const x = 60 + Math.random() * 160;
+    const y = 40 + Math.random() * 120;
+    handCtx.beginPath();
+    handCtx.ellipse(x, y, 30, 10, Math.PI * 0.2 + Math.random()*0.6, 0, Math.PI*2);
+    handCtx.fill();
+}
+
+/* ---------- Drag & Drop for cotton ---------- */
+/* dragstart */
+cottonBud.addEventListener('dragstart', (e) => {
+    e.dataTransfer.setData('text/plain', 'cotton');
+});
+
+/* enable drop on handPreview */
+handPreview.addEventListener('dragover', (e) => { e.preventDefault(); });
+handPreview.addEventListener('drop', (e) => {
+    e.preventDefault();
+    // user "swiped" cotton on the hand; set cotton state based on handMode
+    setCottonState(handMode === 'dirty' ? 'dirty' : (handMode === 'water' ? 'water' : 'soap'));
+    drawHandSmear(handMode);
+});
+
+/* enable drop on each petri: on drop we set activePetri and allow drawing with pointer events */
+Object.keys(petriCanvases).forEach(k => {
+    const container = document.getElementById('petri' + k);
+    container.addEventListener('dragover', (e) => { e.preventDefault(); });
+    container.addEventListener('drop', (e) => {
+        e.preventDefault();
+        // start drawing on this petri; user still must use pointer to draw
+        activePetri = k;
+        // enable pointer events on the target canvas for drawing
+        petriCanvases[k].style.pointerEvents = 'auto';
+        // give a small instruction
+        alert(`You can now swipe on Petri ${k}. Use mouse/touch to draw the streak. When finished, drag cotton bud to another petri or reset.`);
+    });
+});
+
+/* ---------- Pointer drawing on petri canvases ---------- */
+const pointerState = { drawing: false, lastX: 0, lastY: 0 };
+
+function pointerDownHandler(e, key) {
+    if (activePetri !== key) return;
+    // begin path
+    const rect = petriCanvases[key].getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    pointerState.drawing = true;
+    pointerState.lastX = x;
+    pointerState.lastY = y;
+    petriCtx[key].beginPath();
+    petriCtx[key].moveTo(x,y);
+    // set stroke style based on cottonState
+    const strokeStyle = cottonState === 'dirty' ? 'rgba(90,40,10,0.95)' :
+                        cottonState === 'water' ? 'rgba(130,70,30,0.9)' :
+                        cottonState === 'soap' ? 'rgba(200,180,160,0.6)' :
+                        'rgba(120,120,120,0.6)';
+    petriCtx[key].lineWidth = 6;
+    petriCtx[key].lineCap = 'round';
+    petriCtx[key].strokeStyle = strokeStyle;
+}
+function pointerMoveHandler(e, key) {
+    if (!pointerState.drawing || activePetri !== key) return;
+    const rect = petriCanvases[key].getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    petriCtx[key].lineTo(x,y);
+    petriCtx[key].stroke();
+    pointerState.lastX = x;
+    pointerState.lastY = y;
+}
+function pointerUpHandler(e, key) {
+    if (!pointerState.drawing || activePetri !== key) return;
+    pointerState.drawing = false;
+    petriCtx[key].closePath();
+    // mark that this petri was drawn
+    petriDrawn[key] = true;
+    updateProgress();
+    // after finishing this petri, require user to drag cotton bud and drop again on another petri to start drawing there
+    // disable pointer events to prevent accidental drawing
+    petriCanvases[key].style.pointerEvents = 'none';
+    activePetri = null;
+}
+
+/* attach pointer events to each canvas */
+Object.keys(petriCanvases).forEach(k => {
+    const cv = petriCanvases[k];
+    // use pointer events for better touch/mouse support
+    cv.addEventListener('pointerdown', (e) => pointerDownHandler(e, k));
+    cv.addEventListener('pointermove', (e) => pointerMoveHandler(e, k));
+    window.addEventListener('pointerup', (e) => pointerUpHandler(e, k));
+});
+
+/* ---------- Buttons: Hand selection ---------- */
+btnDirty.addEventListener('click', () => setHandMode('dirty'));
+btnWater.addEventListener('click', () => setHandMode('water'));
+btnSoap.addEventListener('click', () => setHandMode('soap'));
+
+/* ---------- READY button ---------- */
+readyBtn.addEventListener('click', () => {
+    if (Object.values(petriDrawn).filter(Boolean).length < 4) return;
+    // show overlay (dark transparent) with message
+    overlayMessage.textContent = 'After 3 days...';
+    overlay.style.display = 'flex';
+    // small fade-in via opacity (CSS transition not included; use setTimeout)
+    setTimeout(() => {
+        // after 1.4s, show results by replacing petri images
+        setTimeout(() => {
+            Object.keys(images.petriResult).forEach(key => {
+                const container = document.getElementById('petri' + key);
+                container.style.backgroundImage = `url('${images.petriResult[key]}')`;
+                // clear canvas to reveal result fully OR keep streak visible (we'll keep streak + result)
+                // optionally, could clear:
+                // petriCtx[key].clearRect(0,0,petriCanvases[key].width, petriCanvases[key].height);
+            });
+            // update overlay text to small summary (optional)
+            overlayMessage.textContent = 'Results:\nPetri A: Lots of bacteria\nPetri B: Mild bacteria\nPetri C: Almost can\'t see bacteria\nPetri D: Not a bad bacteria';
+            // hide overlay after 3 seconds
+            setTimeout(() => {
+                overlay.style.display = 'none';
+            }, 3200);
+        }, 1400);
+    }, 120);
+});
+
+/* ---------- Reset ---------- */
+resetBtn.addEventListener('click', () => {
+    // reset cotton
+    setCottonState('clean');
+    // reset hand canvas
+    handCtx.clearRect(0,0,handCanvas.width, handCanvas.height);
+    // reset petri canvases
+    Object.keys(petriCanvases).forEach(k => {
+        petriCtx[k].clearRect(0,0,petriCanvases[k].width, petriCanvases[k].height);
+        // revert petri background to before images
+        const container = document.getElementById('petri' + k);
+        container.style.backgroundImage = `url('${images.petriBefore[k]}')`;
+        petriCanvases[k].style.pointerEvents = 'none';
+        petriDrawn[k] = false;
+    });
+    activePetri = null;
+    updateProgress();
+});
+
+/* ---------- Initialize ---------- */
+setHandMode('dirty');
+setCottonState('clean');
+updateProgress();
+
+/* Prevent accidental image drag on mobile from selecting text */
+cottonBud.addEventListener('dragend', () => {
+    // nothing here, kept for future expansions
+});
+
+/* Small UX: allow clicking cotton bud to "pick it up" (optional) */
+cottonBud.addEventListener('click', () => {
+    alert('Drag the cotton bud onto the hand to swipe, then drag and drop onto a Petri dish to draw the streak.');
+});
+</script>
+</body>
+</html>
